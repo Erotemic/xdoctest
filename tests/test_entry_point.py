@@ -122,6 +122,63 @@ def test_xdoc_cli_version() -> None:
     assert xdoctest.__version__ in cast(str, info['out'])
 
 
+def test_xdoc_cli_preloads_modules_before_collection(tmp_path) -> None:
+    (tmp_path / 'preload_first.py').write_text(
+        "from pathlib import Path\nPath('trace.txt').write_text('first')\n",
+        encoding='utf8',
+    )
+    (tmp_path / 'preload_second.py').write_text(
+        "from pathlib import Path\n"
+        "path = Path('trace.txt')\n"
+        "path.write_text(path.read_text() + ', second')\n",
+        encoding='utf8',
+    )
+    target = tmp_path / 'target.py'
+    target.write_text(
+        utils.codeblock(
+            '''
+            from pathlib import Path
+
+            assert Path('trace.txt').read_text() == 'first, second'
+
+            def first_example():
+                """
+                Example:
+                    >>> 1 + 1
+                    2
+                """
+
+            def second_example():
+                """
+                Example:
+                    >>> 2 + 2
+                    4
+                """
+            '''
+        ),
+        encoding='utf8',
+    )
+    run = subprocess.run(
+        [
+            sys.executable,
+            '-m',
+            'xdoctest',
+            '--analysis=dynamic',
+            '--preload-module=preload_first',
+            '--preload-module=preload_second',
+            '--preload-module=preload_first',
+            str(target),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert '2 passed' in run.stdout
+    assert (tmp_path / 'trace.txt').read_text() == 'first, second'
+
+
 if __name__ == '__main__':
     """
     CommandLine:
