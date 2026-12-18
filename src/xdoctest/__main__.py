@@ -87,6 +87,18 @@ def main(argv: list[str] | None = None) -> int:
         help='Display version and other info and quit',
     )
 
+    parser.add_argument(
+        '--preload-module',
+        action='extend',
+        nargs='+',
+        default=[],
+        metavar='MODULE',
+        help=(
+            'Import one or more modules before doctest collection. '
+            'May be repeated. Use -- before a positional target or command.'
+        ),
+    )
+
     # The bulk of the argparse CLI is defined in the doctest example
     from xdoctest import doctest_example, runner
 
@@ -189,6 +201,12 @@ def main(argv: list[str] | None = None) -> int:
             """
             )
         )
+
+    if ns['preload_module']:
+        from importlib import import_module
+
+        for module_name in ns['preload_module']:
+            import_module(module_name)
 
     run_summary = xdoctest.doctest_module(
         modname,
