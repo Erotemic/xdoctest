@@ -122,7 +122,21 @@ def test_xdoc_cli_version() -> None:
     assert xdoctest.__version__ in cast(str, info['out'])
 
 
-def test_xdoc_cli_preloads_modules_before_collection(tmp_path) -> None:
+@pytest.mark.parametrize(
+    'preload_args',
+    [
+        ['--preload-module', 'preload_first', 'preload_second'],
+        [
+            '--preload-module',
+            'preload_first',
+            '--preload-module',
+            'preload_second',
+            'preload_first',
+        ],
+    ],
+    ids=['one-flag', 'repeated-flags'],
+)
+def test_xdoc_cli_preloads_modules_before_collection(tmp_path, preload_args) -> None:
     (tmp_path / 'preload_first.py').write_text(
         "from pathlib import Path\nPath('trace.txt').write_text('first')\n",
         encoding='utf8',
@@ -164,10 +178,10 @@ def test_xdoc_cli_preloads_modules_before_collection(tmp_path) -> None:
             '-m',
             'xdoctest',
             '--analysis=dynamic',
-            '--preload-module=preload_first',
-            '--preload-module=preload_second',
-            '--preload-module=preload_first',
+            *preload_args,
+            '--',
             str(target),
+            'all',
         ],
         cwd=tmp_path,
         capture_output=True,
