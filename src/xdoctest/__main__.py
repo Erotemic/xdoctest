@@ -89,10 +89,14 @@ def main(argv: list[str] | None = None) -> int:
 
     parser.add_argument(
         '--preload-module',
-        action='append',
+        action='extend',
+        nargs='+',
         default=[],
         metavar='MODULE',
-        help='Import a module before doctest collection. May be repeated.',
+        help=(
+            'Import one or more modules before doctest collection. '
+            'May be repeated. Use -- before a positional target or command.'
+        ),
     )
 
     # The bulk of the argparse CLI is defined in the doctest example
