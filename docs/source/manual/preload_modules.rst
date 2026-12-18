@@ -11,6 +11,3 @@ before each individual doctest, after collection.
 .. code:: bash
 
     python -m xdoctest --preload-module your_package.test_setup your_package.fixtures -- your_package all
-
-Only preload modules you trust, since importing a module executes its
-top-level code.
