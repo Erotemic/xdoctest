@@ -427,6 +427,46 @@ class TestXDoctest:
         reprec = testdir.inline_run(p, '--xdoctest-modules', *EXTRA_ARGS)
         reprec.assertoutcome(skipped=1, failed=0, passed=0)
 
+    def test_cli_requires_default_is_local_to_each_example(
+        self, testdir: pytest.Testdir
+    ) -> None:
+        p = testdir.makepyfile('''
+            def first():
+                """
+                >>> # xdoctest: -REQUIRES(--ExampleFlag)
+                >>> assert True
+                """
+
+            def second():
+                """
+                >>> assert False, 'the first example must not clear my requirement'
+                """
+        ''')
+        reprec = testdir.inline_run(
+            p, '--xdoctest-modules', '--xdoctest-options=+REQUIRES(--ExampleFlag)',
+            *EXTRA_ARGS,
+        )
+        reprec.assertoutcome(skipped=1, failed=0, passed=1)
+
+    def test_cli_requires_multiple_arguments(
+        self, testdir: pytest.Testdir, monkeypatch
+    ) -> None:
+        monkeypatch.setenv('XDOCTEST_MODE', 'MixedCase')
+        p = testdir.makepyfile('''
+            def example():
+                """
+                >>> # xdoctest: -REQUIRES(--missing)
+                >>> print('a b')
+                ab
+                """
+        ''')
+        reprec = testdir.inline_run(
+            p, '--xdoctest-modules',
+            '--xdoc-options=+REQUIRES(--missing,env:XDOCTEST_MODE==MixedCase),+IGNORE_WHITESPACE',
+            *EXTRA_ARGS,
+        )
+        reprec.assertoutcome(skipped=0, failed=0, passed=1)
+
     def test_xdoctest_require_want_addopts(self, testdir: pytest.Testdir) -> None:
         """Test enabling REQUIRE_WANT through generic pytest options.
 
