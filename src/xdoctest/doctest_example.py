@@ -88,21 +88,26 @@ class DoctestConfig(dict):
         )
 
     def _populate_from_cli(self, ns):
-        from xdoctest.directive import parse_directive_optstr
+        from xdoctest.directive import _split_opstr, parse_directive_optstr
 
         directive_optstr = ns['options']
         default_runtime_state = {}
+        requirements = []
         if directive_optstr:
-            for optpart in directive_optstr.split(','):
+            for optpart in _split_opstr(directive_optstr):
                 directive = parse_directive_optstr(optpart)
                 if directive is None:
                     raise Exception(
                         'Failed to parse directive given in the xdoctest "options"'
                         'directive_optstr={!r}'.format(directive_optstr)
                     )
-                default_runtime_state[directive.name] = directive.positive
+                if directive.name == 'REQUIRES':
+                    requirements.append(directive)
+                else:
+                    default_runtime_state[directive.name] = directive.positive
         _examp_conf = {
             'default_runtime_state': default_runtime_state,
+            'default_requirements': requirements,
             'deferred_output_matching': ns['deferred_output_matching'],
             'output_checker': ns['output_checker'],
             'offset_linenos': ns['offset_linenos'],
@@ -216,7 +221,7 @@ class DoctestConfig(dict):
             (
                 ['--options'],
                 dict(
-                    type=str_lower,
+                    type=str,
                     default=None,
                     dest='options',
                     help='Default directive flags for doctests',
@@ -1320,6 +1325,9 @@ class DocTest:
             int(self.config.get('output_checker_flags', 0)),
             cast(directive.RuntimeStateDict, native_defaults),
         )
+        # Evaluate conditional defaults on each run so a local -REQUIRES
+        # cannot remove a requirement from another example in the same module.
+        runstate.update(self.config.get('default_requirements', []))
         runstate.set_output_checker(self.config.get('output_checker', 'xdoctest'))
         # setup reporting choice
         runstate.set_report_style(self.config['reportchoice'].lower())
