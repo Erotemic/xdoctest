@@ -10,6 +10,7 @@
    Package layout <auto/xdoctest>
    manual/xdoc_with_jupyter
    manual/async_doctest
+   manual/preload_modules
 
 
 Indices and tables
