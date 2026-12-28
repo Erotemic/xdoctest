@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -85,6 +86,23 @@ def test_xdoc_console_script_exec() -> None:
         info = cmd('xdoctest')
     print('info = {!r}'.format(info))
     assert 'usage' in cast(str, info['err'])
+
+
+def test_cli_empty_pytest_ini(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An empty pytest root marker should not prevent running doctests."""
+    from xdoctest import __main__
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'pytest.ini').touch()
+    module = tmp_path / 'example.py'
+    module.write_text('"""\n>>> 1 + 1\n2\n"""\n')
+
+    assert __main__.main(['xdoctest', str(module), 'all']) == 0
+    assert '1 passed' in capsys.readouterr().out
 
 
 def test_xdoc_cli_version() -> None:

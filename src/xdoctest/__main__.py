@@ -166,10 +166,9 @@ def main(argv: list[str] | None = None) -> int:
 
             config_parser = configparser.ConfigParser()
             config_parser.read('pytest.ini')
-            try:
-                options = config_parser.get('pytest', 'xdoctest_options')
-            except configparser.NoOptionError:
-                pass
+            options = config_parser.get(
+                'pytest', 'xdoctest_options', fallback=options
+            )
         ns['options'] = options
 
     from xdoctest import doctest_example
