@@ -473,6 +473,88 @@ def _static_module_doctest_metadata(
     )
 
 
+class _CaptureWarnings:
+    """
+    Record warnings like ``warnings.catch_warnings(record=True)`` while still
+    preserving custom ``warnings.showwarning`` and ``warnings.formatwarning``
+    behavior.
+    """
+
+    def __init__(self) -> None:
+        self._catcher: warnings.catch_warnings | None = None
+        self._orig_showwarning: typing.Callable[..., Any] | None = None
+        self._log: list[warnings.WarningMessage] = []
+
+    def __enter__(self) -> list[warnings.WarningMessage]:
+        if self._catcher is not None:
+            raise RuntimeError(
+                'warning capture context cannot be re-entered while active'
+            )
+        orig_showwarning = warnings.showwarning
+        catcher = warnings.catch_warnings(record=False)
+        catcher.__enter__()
+        self._catcher = catcher
+        self._orig_showwarning = orig_showwarning
+        self._log = []
+
+        default_formatwarning = getattr(warnings, '_formatwarning_orig', None)
+        default_showwarning = getattr(warnings, '_showwarning_orig', None)
+
+        def _record_showwarning(
+            message: Warning | str,
+            category: type[Warning],
+            filename: str,
+            lineno: int,
+            file: typing.TextIO | None = None,
+            line: str | None = None,
+        ) -> None:
+            warn_msg = warnings.WarningMessage(
+                message, category, filename, lineno, file, line
+            )
+            self._log.append(warn_msg)
+
+            if (
+                default_showwarning is not None
+                and orig_showwarning is not default_showwarning
+            ):
+                orig_showwarning(
+                    message, category, filename, lineno, file, line
+                )
+                return
+
+            if warnings.formatwarning is not default_formatwarning:
+                text = warnings.formatwarning(
+                    message, category, filename, lineno, line
+                )
+                target = sys.stderr if file is None else file
+                if target is not None:
+                    try:
+                        target.write(text)
+                    except OSError:
+                        pass
+
+        warnings.showwarning = _record_showwarning
+        return self._log
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        tb: types.TracebackType | None,
+    ) -> None:
+        catcher = self._catcher
+        if catcher is None:
+            raise RuntimeError('warning capture context is not active')
+        self._catcher = None
+        orig_showwarning = self._orig_showwarning
+        self._orig_showwarning = None
+        try:
+            if orig_showwarning is not None:
+                warnings.showwarning = orig_showwarning
+        finally:
+            catcher.__exit__(exc_type, exc_value, tb)
+
+
 class DocTest:
     """
     Holds information necessary to execute and verify a doctest
@@ -1343,11 +1425,9 @@ class DocTest:
             suppress=self._suppressed_stdout, enabled=needs_capture
         )
 
-        # NOTE: this will prevent any custom handling of warnings
-        # See: https://github.com/Erotemic/xdoctest/issues/169
         with (
             ExitStack() as cleanup,
-            warnings.catch_warnings(record=True) as self.warn_list,
+            _CaptureWarnings() as self.warn_list,
         ):
             assert self._parts is not None
             for partx, part in enumerate(self._parts):
